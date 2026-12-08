@@ -20,6 +20,12 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.3
+
+- **Touchscreen tap-to-play fixed** — On Jivelite/piCorePlayer touchscreens (SB Touch, SB Radio), tapping a search result now plays it immediately; previously it would spin forever and require a hold + Play instead
+- **Play all on artist song lists** — "Play all" on an artist's Top Songs or other song sections now works correctly
+- **Hold menu on artist song sections** — Holding "Top songs", "Videos" or "Live performances" on an artist page now shows the Play / Add / Play next menu, same as albums and playlists
+
 ## What's New in 1.5.2
 
 - **Full playlist support** — Saved playlists with more than 100 tracks now load completely (previously capped at ~100)
