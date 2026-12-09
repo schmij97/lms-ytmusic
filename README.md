@@ -20,6 +20,12 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.4
+
+- **YouTube URLs without a subdomain** — links such as `https://youtube.com/playlist?list=OLAK5uy_...` are now recognised, so they no longer need `www.`, `m.` or `music.` added in front before LMS will pass them to the plugin
+
+> **Tip:** If playback suddenly stops working, first click **Update yt-dlp** in **Settings → Advanced → YouTube Music**. YouTube changes its bot checks often and a current yt-dlp is usually the fix.
+
 ## What's New in 1.5.3
 
 - **Touchscreen tap-to-play fixed** — On Jivelite/piCorePlayer touchscreens (SB Touch, SB Radio), tapping a search result now plays it immediately; previously it would spin forever and require a hold + Play instead

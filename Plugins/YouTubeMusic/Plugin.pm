@@ -323,7 +323,7 @@ sub postinitPlugin {
         # Also register URL handler for real YouTube Music URLs
         if (Slim::Player::ProtocolHandlers->can('registerURLHandler')) {
             Slim::Player::ProtocolHandlers->registerURLHandler(
-                qr{^https?://(?:(?:www|m|music)\.youtube\.com/(?:watch\?|playlist\?|channel/)|youtu\.be/)}i,
+                qr{^https?://(?:(?:(?:www|m|music)\.)?youtube\.com/(?:watch\?|playlist\?|channel/)|youtu\.be/)}i,
                 'Plugins::YouTubeMusic::ProtocolHandler'
             );
             $log->info("Registered YouTube Music URL handler for music.youtube.com URLs");
