@@ -220,6 +220,11 @@ reliably playable by hardware decoders.
 bug in earlier versions related to non-deterministic search ordering;
 should not occur in 1.1.0+. If it does, file an issue.
 
+**Playback fails, or YouTube says it wants to confirm you're not a bot.**
+First click **Update yt-dlp** in **Settings → Advanced → YouTube Music**.
+YouTube changes its bot checks often, and an out-of-date yt-dlp is the most
+common cause. After updating, play a track again; no LMS restart is needed.
+
 **"yt-dlp not found."** Confirm it's in your PATH: `which yt-dlp`. If
 not, reinstall: `sudo pip3 install yt-dlp --break-system-packages`.
 
