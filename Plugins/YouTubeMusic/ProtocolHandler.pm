@@ -138,6 +138,17 @@ sub new {
 
 # ── Main resolution ───────────────────────────────────────────────────────────
 
+# Browse ID for a pasted playlist link, or undef if the URL is not one.
+#   ...?list=OLAK5uy_...        (album playlist, any URL shape)  -> OLAK5uy_...
+#   .../playlist?list=PL...     (a playlist's own page)           -> VLPL...
+# A watch?v=...&list=... link is a single video and keeps playing as one.
+sub _playlist_browse_id {
+    my ($url) = @_;
+    return $1 if $url =~ m{[?&]list=(OLAK5uy_[A-Za-z0-9_\-]+)};
+    return "VL$1" if $url =~ m{/playlist\?(?:[^#]*&)?list=([A-Za-z0-9_\-]+)};
+    return undef;
+}
+
 # Extract a YouTube video ID from any of the URL shapes we handle:
 #   ytm://VIDEO_ID                         (our native scheme)
 #   youtube://VIDEO_ID                     (philippe44 compat)
@@ -146,10 +157,9 @@ sub new {
 #   https://youtu.be/VIDEO_ID             (short URL)
 sub explodePlaylist {
     my ($class, $client, $url, $callback) = @_;
-    # Handle OLAK5uy_ playlist URLs from browser address bar
-    if ($url =~ m{[?&]list=(OLAK5uy_[A-Za-z0-9_\-]+)}) {
-        my $list_id = $1;
-        $log->info("explodePlaylist: resolving OLAK playlist $list_id");
+    # Handle playlist/album URLs from the browser address bar
+    if (my $list_id = _playlist_browse_id($url)) {
+        $log->info("explodePlaylist: resolving playlist $list_id");
         Plugins::YouTubeMusic::PlaylistProtocolHandler->explodePlaylist($client, "ytmplaylist://$list_id", $callback);
         return;
     }
@@ -190,10 +200,9 @@ sub getNextTrack {
     my ($class, $song, $successCb, $errorCb) = @_;
 
     my $url   = $song->currentTrack()->url;
-    # Check if this is an OLAK5uy_ playlist URL from browser address bar
-    if ($url =~ m{[?&]list=(OLAK5uy_[A-Za-z0-9_\-]+)}) {
-        my $list_id = $1;
-        $log->info("Detected OLAK playlist URL, exploding ytmplaylist://$list_id");
+    # Check if this is a playlist/album URL from browser address bar
+    if (my $list_id = _playlist_browse_id($url)) {
+        $log->info("Detected playlist URL, exploding ytmplaylist://$list_id");
         Plugins::YouTubeMusic::PlaylistProtocolHandler->explodePlaylist(
             $song->master(), "ytmplaylist://$list_id",
             sub {
