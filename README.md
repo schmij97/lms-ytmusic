@@ -20,6 +20,10 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.5
+
+- **Pasted playlist links now play** — a link to a regular playlist, such as `https://youtube.com/playlist?list=PL...`, loads the whole playlist into your queue. Before this, only album links (`list=OLAK5uy_...`) worked and a regular playlist link produced an empty queue. A `watch?v=...&list=...` link still plays just that one video.
+
 ## What's New in 1.5.4
 
 - **YouTube URLs without a subdomain** — links such as `https://youtube.com/playlist?list=OLAK5uy_...` are now recognised, so they no longer need `www.`, `m.` or `music.` added in front before LMS will pass them to the plugin
