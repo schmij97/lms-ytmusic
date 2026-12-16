@@ -219,7 +219,12 @@ sub getNextTrack {
     my $port       = $prefs->get('proxy_port') || 9876;
     # Loopback: canDirectStream is 0, so LMS always fetches the stream itself
     # and players never connect to the proxy (which only listens on 127.0.0.1).
-    my $streamUrl  = "http://127.0.0.1:$port/stream/$vid";
+    # LMS drops a stream whose response headers take longer than
+    # remotestreamtimeout, so the proxy is told how long it may hold back
+    # its answer (to report a track it cannot download as a 404).
+    my $hold = (preferences('server')->get('remotestreamtimeout') || 15) - 3;
+    $hold = 1 if $hold < 1;
+    my $streamUrl  = "http://127.0.0.1:$port/stream/$vid?wait=$hold";
 
     # If autoplay is disabled, ensure repeat is off so player stops after queue ends
     unless ($prefs->get('autoplay') // 1) {
