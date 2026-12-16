@@ -4,14 +4,14 @@
     <title lang="EN">YouTube Music for LMS</title>
   </details>
   <plugins>
-    <plugin name="YouTubeMusic" version="1.5.4" minTarget="9.0" maxTarget="*">
+    <plugin name="YouTubeMusic" version="1.5.5" minTarget="9.0" maxTarget="*">
       <title lang="EN">YouTube Music</title>
       <desc lang="EN">Browse, search, and stream YouTube Music to your Squeezebox players.</desc>
-      <changes lang="EN">YouTube URLs without www/m/music prefix are now recognised.</changes>
+      <changes lang="EN">Pasted youtube.com/playlist?list=PL... links now play the whole playlist.</changes>
       <creator>schmij97</creator>
       <category>musicservices</category>
-      <url>https://github.com/schmij97/lms-ytmusic/releases/download/v1.5.4/YouTubeMusic-1.5.4.zip</url>
-      <sha>8a53886cf38f402c67075340277d1de16a558641</sha>
+      <url>https://github.com/schmij97/lms-ytmusic/releases/download/v1.5.5/YouTubeMusic-1.5.5.zip</url>
+      <sha>6870d06da8bb560829397fc878ef0c829c54b4b8</sha>
     </plugin>
   </plugins>
 </extensions>
