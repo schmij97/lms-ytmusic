@@ -1926,8 +1926,8 @@ def _find_node():
         # Common Windows Node.js install locations
         for drive in ['C', 'D', 'E']:
             win_candidates += [
-                f"{drive}:\Program Files\nodejs\node.exe",
-                f"{drive}:\Program Files (x86)\nodejs\node.exe",
+                rf"{drive}:\Program Files\nodejs\node.exe",
+                rf"{drive}:\Program Files (x86)\nodejs\node.exe",
             ]
         # Per-user installs
         appdata = os.environ.get('APPDATA', '')
@@ -2945,7 +2945,11 @@ class _Handler(BaseHTTPRequestHandler):
                     # If no bytes after 5s the prefetch is likely semaphore-blocked;
                     # start an urgent download that bypasses the semaphore so LMS
                     # doesn't have to wait for an unrelated background prefetch to finish.
-                    if not urgent_triggered and time.time() > first_byte_deadline - 55:
+                    # Only when the prefetch has not begun (no temp file): a download
+                    # that has begun is just slow, and a second one would write over
+                    # the same temp file.
+                    if (not urgent_triggered and time.time() > first_byte_deadline - 55
+                            and not os.path.exists(tmp_path)):
                         logging.warning("URGENT_STREAM %s triggering after 5s wait", vid)
                         urgent_triggered = True
                         threading.Thread(
