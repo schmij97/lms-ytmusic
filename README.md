@@ -20,6 +20,12 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.6
+
+- **Unavailable tracks are skipped** — when YouTube won't serve a track (removed, region-blocked, or yt-dlp can't extract it), LMS now skips to the next track instead of playing the track's whole length as silence. A track that is only slow to start still plays: the proxy holds its answer back for less than LMS's own *Remote stream timeout* (Settings → Advanced → Network), so LMS never gives up on it
+- **Windows: Node.js found in its default location** — the default install folders (`C:\Program Files\nodejs`) were mistyped in the plugin and never matched
+- **Fewer double downloads** — a track that is slow to start no longer triggers a second, competing download of the same file
+
 ## What's New in 1.5.5
 
 - **Pasted playlist links now play** — a link to a regular playlist, such as `https://youtube.com/playlist?list=PL...`, loads the whole playlist into your queue. Before this, only album links (`list=OLAK5uy_...`) worked and a regular playlist link produced an empty queue. A `watch?v=...&list=...` link still plays just that one video.
