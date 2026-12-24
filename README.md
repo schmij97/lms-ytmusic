@@ -20,6 +20,12 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.8
+
+- **Much faster track starts** — YouTube stopped giving audio links to the browser-embedded client the plugin used for its quick lookup, so every track failed once, then fell back to a slower second lookup. On a Raspberry Pi 3 that meant about 35 seconds before a track started (over a minute when several were being prepared). The quick lookup now uses yt-dlp's normal clients and succeeds on the first try
+- **yt-dlp and its challenge solver kept in step** — yt-dlp needs a matching version of its JavaScript solver (yt-dlp-ejs). The plugin was stuck on an old one, which fails on YouTube's current player. It now installs whichever version your yt-dlp requires, and updates it when yt-dlp is updated
+- **Update yt-dlp works on Raspberry Pi and other ARM systems** — the update downloaded from a web address that doesn't exist, so on these systems it could silently leave an old yt-dlp in place. It now fetches the correct file from PyPI and checks its checksum
+
 ## What's New in 1.5.7
 
 - **No more silent playback after a restart** — if the plugin asked the proxy which audio format it serves before the proxy was ready (common on a slow Raspberry Pi or piCorePlayer), it stayed on MP3 until LMS was restarted again, even though the proxy was serving FLAC. It now keeps retrying for about a minute

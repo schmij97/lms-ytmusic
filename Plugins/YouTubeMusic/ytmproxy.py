@@ -1790,26 +1790,16 @@ def download_ytdlp():
             # Always download wheel for ARM so it can be updated later
             # Download wheel and install to BIN_DIR
             logging.info("Downloading yt-dlp wheel for this platform")
-            wheel_url = None
-            for asset in release["assets"]:
-                if asset["name"].endswith(".whl"):
-                    wheel_url = asset["browser_download_url"]
-                    break
-            if not wheel_url:
-                # Try PyPI
-                # Convert tag format (2026.07.04) to PyPI format (2026.7.4)
-                pypi_ver = ".".join(str(int(x)) for x in version.split("."))
-                wheel_url = f"https://files.pythonhosted.org/packages/py3/y/yt-dlp/yt_dlp-{pypi_ver}-py3-none-any.whl"
-            with urllib.request.urlopen(wheel_url, timeout=60) as resp:
-                wheel_data = resp.read()
-            import zipfile, io
-            ytdlp_pkg = os.path.join(BIN_DIR, "yt_dlp")
-            with zipfile.ZipFile(io.BytesIO(wheel_data)) as zf:
-                zf.extractall(BIN_DIR)
+            # GitHub releases carry no wheel; PyPI does. Tag 2026.07.04 -> PyPI 2026.7.4.
+            pypi_ver = ".".join(str(int(x)) for x in version.split("."))
+            if not _install_pinned_wheel("yt-dlp", pypi_ver):
+                return False, f"Could not download yt-dlp {version} from PyPI"
             # Create wrapper script
             with open(wrapper, "w") as f:
                 f.write(f"#!/bin/sh\nPYTHONPATH={BIN_DIR}:$PYTHONPATH exec {sys.executable} -m yt_dlp \"$@\"\n")
             os.chmod(wrapper, 0o755)
+            # yt-dlp pins an exact yt-dlp-ejs version: keep the solver in step
+            _install_ytdlp_ejs()
             return True, version
 
         # Find download URL
@@ -2053,53 +2043,76 @@ def download_node():
         logging.exception("Failed to download Node.js")
         return False, str(e)
 
+_EJS_FALLBACK_VERSION = "0.9.0"
+
+def _dist_versions(dist):
+    """Versions of an installed distribution found as <dist>-X.dist-info in BIN_DIR, oldest first."""
+    found = []
+    try:
+        for name in os.listdir(BIN_DIR):
+            m = re.fullmatch(re.escape(dist) + r"-(\d[^-]*)\.dist-info", name)
+            if m:
+                found.append(m.group(1))
+    except OSError:
+        pass
+    return sorted(found, key=lambda v: [int(x) for x in re.findall(r"\d+", v)])
+
+def _wanted_ejs_version():
+    """yt-dlp pins an exact yt-dlp-ejs version in its package metadata, and the
+    solver only works when the two match. Read the pin from the installed yt-dlp."""
+    try:
+        vers = _dist_versions("yt_dlp")
+        if vers:
+            meta = os.path.join(BIN_DIR, f"yt_dlp-{vers[-1]}.dist-info", "METADATA")
+            with open(meta, encoding="utf-8") as f:
+                for line in f:
+                    m = re.match(r"Requires-Dist:\s*yt-dlp-ejs==(\d[^\s;]*)", line)
+                    if m:
+                        return m.group(1)
+    except Exception as e:
+        logging.debug("Could not read yt-dlp-ejs pin: %s", e)
+    return _EJS_FALLBACK_VERSION
+
 def _install_ytdlp_ejs():
-    """Install yt-dlp-ejs into BIN_DIR if not already present."""
+    """Install, or bring up to date, the yt-dlp-ejs version that the installed
+    yt-dlp requires, into BIN_DIR."""
     ejs_marker = os.path.join(BIN_DIR, "yt_dlp_ejs")
-    if os.path.exists(ejs_marker):
-        # Verify it's actually importable (Windows permission check)
+    wanted = _wanted_ejs_version()
+    have = _dist_versions("yt_dlp_ejs")
+    if os.path.exists(ejs_marker) and have and have[-1] == wanted:
+        # Right version; verify it's actually importable (Windows permission check)
         try:
-            sys.path.insert(0, BIN_DIR)
+            if BIN_DIR not in sys.path:
+                sys.path.insert(0, BIN_DIR)
             import yt_dlp_ejs
             return True
         except ImportError:
             logging.warning("yt_dlp_ejs directory exists but not importable, reinstalling")
-            import shutil
             try:
                 shutil.rmtree(ejs_marker)
             except Exception:
                 pass
-    # Try pip first
+    elif os.path.exists(ejs_marker):
+        logging.warning("yt-dlp-ejs %s installed but yt-dlp needs %s, updating",
+                        have[-1] if have else "unknown", wanted)
+    # Download the wheel from PyPI (checksum-verified). Existing files are kept
+    # if this fails, so a working install is never made worse.
+    if _install_pinned_wheel("yt-dlp-ejs", wanted) and os.path.exists(ejs_marker):
+        return True
+    # Fallback: pip
     try:
-        import subprocess
         result = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "yt-dlp-ejs==0.8.0",
+            [sys.executable, "-m", "pip", "install", f"yt-dlp-ejs=={wanted}", "--upgrade",
              "--target", BIN_DIR, "--quiet", "--break-system-packages"],
             capture_output=True, text=True, timeout=60
         )
         if result.returncode == 0:
-            logging.info("yt-dlp-ejs installed to %s", BIN_DIR)
+            logging.info("yt-dlp-ejs %s installed to %s", wanted, BIN_DIR)
             return True
         logging.warning("yt-dlp-ejs install failed: %s", result.stderr)
     except Exception as e:
         logging.warning("pip install failed: %s", e)
-    # Fallback: download wheel directly from PyPI
-    try:
-        import urllib.request, zipfile, io
-        wheel_url = "https://files.pythonhosted.org/packages/py3/y/yt_dlp_ejs/yt_dlp_ejs-0.8.0-py3-none-any.whl"
-        logging.info("Attempting direct wheel download for yt-dlp-ejs...")
-        with urllib.request.urlopen(wheel_url, timeout=60) as resp:
-            wheel_data = resp.read()
-        with zipfile.ZipFile(io.BytesIO(wheel_data)) as zf:
-            zf.extractall(BIN_DIR)
-        if os.path.exists(ejs_marker):
-            logging.info("yt-dlp-ejs installed via direct wheel download")
-            return True
-        logging.warning("yt-dlp-ejs wheel extraction did not produce expected directory")
-        return False
-    except Exception as e:
-        logging.warning("Failed to install yt-dlp-ejs via wheel: %s", e)
-        return False
+    return False
 
 _node_worker_proc = None
 
@@ -2194,14 +2207,15 @@ def _get_ydl():
                 node_path = _find_node()
                 js_runtimes = {'node': {'path': node_path}} if node_path else {'node': {}}
                 ydl_opts = {
-                    'format': 'bestaudio',
+                    # Same selector as the subprocess fallback. No player_client override:
+                    # web_embedded no longer returns audio URLs, so use yt-dlp's defaults.
+                    'format': 'bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio',
                     'quiet': True,
                     'no_warnings': True,
                     'no_check_certificates': True,
                     'socket_timeout': 10,
                     'retries': 2,
                     'extractor_retries': 2,
-                    'extractor_args': {'youtube': {'player_client': ['web_embedded']}},
                     'cachedir': os.path.join(BIN_DIR, 'ytdlp_cache'),
                     'js_runtimes': js_runtimes,
                 }
