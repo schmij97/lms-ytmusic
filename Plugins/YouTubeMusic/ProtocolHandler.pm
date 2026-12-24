@@ -60,6 +60,8 @@ sub audioScrobblerSource {
 }
 
 sub _init_audio_format {
+    my ($attempt) = @_;
+    $attempt ||= 1;
     my $port = preferences('plugin.youtubemusic')->get('proxy_port') || 9876;
     Slim::Networking::SimpleAsyncHTTP->new(
         sub {
@@ -74,7 +76,19 @@ sub _init_audio_format {
                 $log->info("Audio format set to: $fmt");
             }
         },
-        sub { $log->warn("Could not query codec from proxy, defaulting to mp3") },
+        sub {
+            # The proxy may still be starting (slow on a Pi). Keep trying for
+            # about a minute instead of staying on mp3 until LMS restarts.
+            if ($attempt < 12) {
+                $log->info("Could not query codec from proxy (attempt $attempt), retrying in 5s");
+                Slim::Utils::Timers::setTimer(
+                    undef, Time::HiRes::time() + 5,
+                    sub { _init_audio_format($attempt + 1) }
+                );
+            } else {
+                $log->warn("Could not query codec from proxy, defaulting to mp3");
+            }
+        },
     )->get("http://127.0.0.1:$port/codec");
 }
 

@@ -1589,7 +1589,10 @@ def _detect_audio_codec():
         logging.warning("ffmpeg codec detection failed: %s", e)
         return "libmp3lame", "mp3", "audio/mpeg"
 
-_AUDIO_CODEC, _AUDIO_FORMAT, _AUDIO_MIME = _detect_audio_codec()
+# Placeholder until run() detects the real codec. Detection can't run here:
+# _detect_audio_codec() needs _find_ffmpeg(), which is defined further down,
+# and run() re-detects after the --ffmpeg override is applied anyway.
+_AUDIO_CODEC, _AUDIO_FORMAT, _AUDIO_MIME = "libmp3lame", "mp3", "audio/mpeg"
 
 PREFETCH_DIR = os.path.join(tempfile.gettempdir(), "ytmproxy_prefetch")
 _prefetch_started = set()

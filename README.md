@@ -20,6 +20,11 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.7
+
+- **No more silent playback after a restart** — if the plugin asked the proxy which audio format it serves before the proxy was ready (common on a slow Raspberry Pi or piCorePlayer), it stayed on MP3 until LMS was restarted again, even though the proxy was serving FLAC. It now keeps retrying for about a minute
+- **Cleaner proxy start-up** — a harmless "name '_find_ffmpeg' is not defined" warning at start-up is gone
+
 ## What's New in 1.5.6
 
 - **Unavailable tracks are skipped** — when YouTube won't serve a track (removed, region-blocked, or yt-dlp can't extract it), LMS now skips to the next track instead of playing the track's whole length as silence. A track that is only slow to start still plays: the proxy holds its answer back for less than LMS's own *Remote stream timeout* (Settings → Advanced → Network), so LMS never gives up on it
