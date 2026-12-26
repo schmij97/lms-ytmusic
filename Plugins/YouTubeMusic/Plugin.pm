@@ -30,6 +30,7 @@ my $log   = Slim::Utils::Log->addLogCategory({
 });
 
 my $PROXY_PID;
+my $_lowmem_enabled = 0;
 
 sub initPlugin {
     my $class = shift;
@@ -41,6 +42,10 @@ sub initPlugin {
     });
 
     $class->_start_proxy();
+    $_lowmem_enabled = $prefs->get('bounded_cache_enabled') ? 1 : 0;
+    Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + 5, \&_lowmem_tick)
+        if $_lowmem_enabled;
+
 
     Slim::Player::ProtocolHandlers->registerHandler(
         'ytm', 'Plugins::YouTubeMusic::ProtocolHandler'
@@ -98,6 +103,9 @@ sub initPlugin {
 }
 
 sub shutdownPlugin {
+    $_lowmem_enabled = 0;
+    Slim::Utils::Timers::killTimers(undef, \&_lowmem_tick);
+
     my $class = shift;
     if ($PROXY_PID) {
         $log->info("Stopping YouTube Music proxy (PID $PROXY_PID)");
@@ -1425,6 +1433,40 @@ sub _song_line2 {
         $item->{album}    || '',
         $item->{duration} || '',
     );
+}
+
+# Union playback plans so switching one player to radio does not cancel another.
+sub _lowmem_tick {
+    return unless $_lowmem_enabled;
+    eval {
+        my %keep;
+        my $depth = $prefs->get('cache_prefetch_tracks');
+        $depth = 2 unless defined $depth && $depth =~ /^[012]$/;
+        for my $client (Slim::Player::Client::clients()) {
+            my $mode = Slim::Player::Source::playmode($client) // '';
+            next unless $mode eq 'play' || $mode eq 'pause';
+            my $index = Slim::Player::Source::playingSongIndex($client);
+            next unless defined $index;
+            my $current = Slim::Player::Playlist::track($client, $index);
+            my $url = $current ? ($current->url // '') : '';
+            next unless $url =~ m{^ytm://};
+            my $count = Slim::Player::Playlist::count($client) || 0;
+            for my $distance (0 .. $depth) {
+                last if $index + $distance >= $count;
+                my $track = Slim::Player::Playlist::track($client, $index + $distance);
+                my $u = $track ? ($track->url // '') : '';
+                my ($vid) = $u =~ m{^ytm://([A-Za-z0-9_\-]+)};
+                $keep{$vid} = 1 if $vid;
+            }
+        }
+        my $ids = URI::Escape::uri_escape(join(',', sort keys %keep));
+        my $port = $prefs->get('proxy_port') || 9876;
+        Slim::Networking::SimpleAsyncHTTP->new(sub {}, sub {}, { timeout => 3 })
+            ->get("http://127.0.0.1:$port/lowmem/plan?ids=$ids");
+    };
+    $log->warn("Audio cache playback-plan error: $@") if $@;
+    Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + 5, \&_lowmem_tick)
+        if $_lowmem_enabled;
 }
 
 1;
