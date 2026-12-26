@@ -246,7 +246,7 @@ sub getNextTrack {
     # remotestreamtimeout, so the proxy is told how long it may hold back
     # its answer (to report a track it cannot download as a 404).
     my $hold = (preferences('server')->get('remotestreamtimeout') || 15) - 3;
-    $hold = 1 if $hold < 1;
+    $hold = $prefs->get('bounded_cache_enabled') ? 0 : 1 if $hold < 1;
     my $streamUrl  = "http://127.0.0.1:$port/stream/$vid?wait=$hold";
 
     # If autoplay is disabled, ensure repeat is off so player stops after queue ends
@@ -274,85 +274,36 @@ sub getNextTrack {
 sub _prefetch_with_client {
     my ($client) = @_;
     return unless $client;
-    my $current_index = eval { Slim::Player::Source::playingSongIndex($client) };
-    return unless defined $current_index;
-    my $next_index = $current_index + 1;
-    my $count      = eval { Slim::Player::Playlist::count($client) } || 0;
-    $log->info("Prefetch: current=$current_index next=$next_index count=$count");
-    if ($next_index >= $count - 2 || ($count - $next_index) <= 2) {
-        my $cur_track = eval { Slim::Player::Playlist::track($client, $current_index) };
-        if ($cur_track) {
-            my $cur_url = eval { $cur_track->url } // '';
-            my ($cur_vid) = $cur_url =~ m{^ytm://([A-Za-z0-9_\-]+)};
-            _start_radio($client, $cur_vid) if $cur_vid && $prefs->get('autoplay') // 1;
-        }
-        return;
+    my $index = eval { Slim::Player::Source::playingSongIndex($client) };
+    return unless defined $index;
+    my $count = eval { Slim::Player::Playlist::count($client) } || 0;
+    my $depth = $prefs->get('cache_prefetch_tracks');
+    $depth = 2 unless defined $depth && $depth =~ /^[012]$/;
+    if ($index + 1 >= $count - 2 && ($prefs->get('autoplay') // 1)) {
+        my $current = eval { Slim::Player::Playlist::track($client, $index) };
+        my $url = $current ? (eval { $current->url } // '') : '';
+        my ($vid) = $url =~ m{^ytm://([A-Za-z0-9_\-]+)};
+        _start_radio($client, $vid) if $vid;
     }
-    my $next_track = eval { Slim::Player::Playlist::track($client, $next_index) };
-    return unless $next_track;
-    my $next_url = eval { $next_track->url };
-    return unless $next_url;
-    my ($next_vid) = $next_url =~ m{^ytm://([A-Za-z0-9_\-]+)};
-    return unless $next_vid;
-    $log->info("Prefetching next track: $next_vid");
-    Plugins::YouTubeMusic::API->prefetch($next_vid, sub {});
-    # Also prefetch 2 tracks ahead for smoother progressive serving
-    my $next2_index = $next_index + 1;
-    if ($next2_index < $count) {
-        my $next2_track = eval { Slim::Player::Playlist::track($client, $next2_index) };
-        if ($next2_track) {
-            my $next2_url = eval { $next2_track->url } // '';
-            my ($next2_vid) = $next2_url =~ m{^ytm://([A-Za-z0-9_\-]+)};
-            if ($next2_vid) {
-                $log->info("Prefetching 2 ahead: $next2_vid");
-                Plugins::YouTubeMusic::API->prefetch($next2_vid, sub {});
-            }
-        }
+    # Keep the original queue-end behavior with the default settings.
+    my $legacy = !$prefs->get('bounded_cache_enabled') && $depth == 2;
+    return if $legacy && $index + 1 >= $count - 2;
+    for my $distance (1 .. $depth) {
+        last if $index + $distance >= $count;
+        my $track = eval { Slim::Player::Playlist::track($client, $index + $distance) };
+        last if $legacy && !$track;
+        next unless $track;
+        my $url = eval { $track->url } // '';
+        my ($vid) = $url =~ m{^ytm://([A-Za-z0-9_\-]+)};
+        last if $legacy && !$vid;
+        Plugins::YouTubeMusic::API->prefetch($vid, sub {}) if $vid;
     }
 }
 
 sub _prefetch_next_track {
     my ($song) = @_;
-    $log->info("_prefetch_next_track called");
-
     my $client = eval { $song->master() };
-    unless ($client) { $log->debug("Prefetch: no client"); return; }
-
-    my $current_index = eval { Slim::Player::Source::playingSongIndex($client) };
-    unless (defined $current_index) { $log->debug("Prefetch: no current_index, err=$@"); return; }
-
-    my $next_index = $current_index + 1;
-    my $count      = eval { Slim::Player::Playlist::count($client) } || 0;
-    if ($next_index >= $count - 2 || ($count - $next_index) <= 2) {
-        # Queue is empty — auto-continue with radio based on current track
-        $log->debug("Prefetch: queue empty, starting radio from current track");
-        my $cur_track = eval { Slim::Player::Playlist::track($client, $current_index) };
-        if ($cur_track) {
-            my $cur_url = eval { $cur_track->url } // '';
-            my ($cur_vid) = $cur_url =~ m{^ytm://([A-Za-z0-9_\-]+)};
-            _start_radio($client, $cur_vid) if $cur_vid && $prefs->get('autoplay') // 1;
-        }
-        return;
-    }
-
-    my $next_track = eval { Slim::Player::Playlist::track($client, $next_index) };
-    unless ($next_track) { $log->debug("Prefetch: no next_track at index $next_index, err=$@"); return; }
-
-    my $next_url = eval { $next_track->url };
-    unless ($next_url) { $log->debug("Prefetch: no next_url"); return; }
-
-    $log->debug("Prefetch: next_url is $next_url");
-
-    my ($next_vid) = $next_url =~ m{^ytm://([A-Za-z0-9_\-]+)};
-    unless ($next_vid) { $log->debug("Prefetch: next_url didn't match ytm:// pattern"); return; }
-
-    $log->debug("Prefetching next track: $next_vid");
-    Plugins::YouTubeMusic::API->prefetch($next_vid, sub {
-        my $result = shift;
-        if ($result && ref $result eq 'HASH') {
-            $log->debug("Prefetch status for $next_vid: " . ($result->{status} // 'unknown'));
-        }
-    });
+    _prefetch_with_client($client) if $client;
 }
 
 # ── Metadata ──────────────────────────────────────────────────────────────────

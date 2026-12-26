@@ -143,6 +143,11 @@ sub _start_proxy {
         # Use system(1,...) instead which spawns a true background process
         my $codec = $prefs->get('codec') || 'auto';
         my @win_args;
+            if ($prefs->get('bounded_cache_enabled')) {
+                my $limit = $prefs->get('cache_limit_mib') // 256;
+                $limit = 256 unless $limit =~ /^\d+$/ && $limit >= 64 && $limit <= 4096;
+                push @win_args, '--bounded-cache', '--cache-mib', $limit;
+            }
         push @win_args, '--ytdlp',    $prefs->get('path_ytdlp')  if $prefs->get('path_ytdlp');
         push @win_args, '--ffmpeg',   $prefs->get('path_ffmpeg') if $prefs->get('path_ffmpeg');
         push @win_args, '--node',     $prefs->get('path_node')   if $prefs->get('path_node');
@@ -165,6 +170,11 @@ sub _start_proxy {
         if ($pid == 0) {
             my $codec = $prefs->get('codec') || 'auto';
             my @extra_args;
+            if ($prefs->get('bounded_cache_enabled')) {
+                my $limit = $prefs->get('cache_limit_mib') // 256;
+                $limit = 256 unless $limit =~ /^\d+$/ && $limit >= 64 && $limit <= 4096;
+                push @extra_args, '--bounded-cache', '--cache-mib', $limit;
+            }
             push @extra_args, '--ytdlp',    $prefs->get('path_ytdlp')  if $prefs->get('path_ytdlp');
             push @extra_args, '--ffmpeg',   $prefs->get('path_ffmpeg') if $prefs->get('path_ffmpeg');
             push @extra_args, '--node',     $prefs->get('path_node')   if $prefs->get('path_node');
@@ -1313,7 +1323,8 @@ my $type = $params->{browse_type} // 'playlist';
         # Prefetch track 1 immediately so it is ready when the user presses
         # Play — eliminates the 20-second yt-dlp resolution delay on first play.
         my $first_vid = (grep { $_->{videoId} } @$items)[0]->{videoId} if @$items;
-        Plugins::YouTubeMusic::API->prefetch($first_vid, sub {}) if $first_vid;
+        Plugins::YouTubeMusic::API->prefetch($first_vid, sub {})
+            if $first_vid && ($prefs->get('cache_prefetch_tracks') // 2);
 
         $callback->({ items => _items_to_menu($client, $items, { playall => 1 }), playall => 1 });
     });

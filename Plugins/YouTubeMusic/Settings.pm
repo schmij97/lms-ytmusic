@@ -6,6 +6,7 @@ use base qw(Slim::Web::Settings);
 
 use Slim::Utils::Log;
 use Slim::Utils::Prefs;
+use Slim::Utils::Strings ();
 use Slim::Networking::SimpleAsyncHTTP;
 use URI::Escape;
 
@@ -20,12 +21,24 @@ sub name { 'PLUGIN_YOUTUBEMUSIC' }
 
 sub page { 'plugins/YouTubeMusic/settings/basic.html' }
 
-sub prefs { return ($prefs, qw(proxy_port autoplay codec path_python path_ytdlp path_ffmpeg path_node log_path disable_node_worker ytm_cookie)) }
+sub prefs { return ($prefs, qw(bounded_cache_enabled cache_limit_mib cache_prefetch_tracks proxy_port autoplay codec path_python path_ytdlp path_ffmpeg path_node log_path disable_node_worker ytm_cookie)) }
 
 sub handler {
     my ($class, $client, $params) = @_;
 
     if ($params->{saveSettings}) {
+        my $size = $params->{pref_cache_limit_mib} // $prefs->get('cache_limit_mib') // 256;
+        unless ($size =~ /^\d+$/ && $size >= 64 && $size <= 4096) {
+            $params->{cache_error} = Slim::Utils::Strings::string('PLUGIN_YOUTUBEMUSIC_CACHE_INVALID');
+            $params->{saveSettings} = 0;
+            return $class->SUPER::handler($client, $params);
+        }
+        $prefs->set('bounded_cache_enabled', $params->{pref_bounded_cache_enabled} ? 1 : 0);
+        $prefs->set('cache_limit_mib', int($size));
+        my $depth = $params->{pref_cache_prefetch_tracks};
+        $depth = 2 unless defined $depth && $depth =~ /^[012]$/;
+        $prefs->set('cache_prefetch_tracks', int($depth));
+
         # Save proxy port
         my $port = int($params->{proxy_port} || 9876);
         $port = 9876 unless $port >= 1024 && $port <= 65535;
@@ -78,6 +91,9 @@ sub handler {
         $log->info("Saved " . scalar(@playlists) . " playlists");
     }
 
+    $params->{pref_bounded_cache_enabled} = $prefs->get('bounded_cache_enabled') // 0;
+    $params->{pref_cache_limit_mib} = $prefs->get('cache_limit_mib') // 256;
+    $params->{pref_cache_prefetch_tracks} = $prefs->get('cache_prefetch_tracks') // 2;
     $params->{my_playlists} = $prefs->get('my_playlists') || [];
     $params->{autoplay} = $prefs->get('autoplay') // 1;
     $params->{pref_autoplay} = $params->{autoplay};
