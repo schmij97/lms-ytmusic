@@ -2872,6 +2872,15 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send_json({"videoId": vid, "status": "bounded_prefix"})
                 except RuntimeError:
                     self._send_json({"videoId": vid, "status": "busy"})
+            elif path == "/lowmem/plan":
+                if self.client_address[0] != "127.0.0.1":
+                    return self._error("Local requests only", 403)
+                ids = set(filter(None, p("ids").split(",")))
+                if len(ids) > 100 or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", v) for v in ids):
+                    return self._error("Invalid playback plan", 400)
+                if _lm_enabled():
+                    _lm_get_cache().plan(ids)
+                self._send_json({"status": "ok"})
             elif path == "/lowmem/status":
                 if self.client_address[0] != "127.0.0.1":
                     return self._error("Local requests only", 403)
@@ -3182,7 +3191,8 @@ def run(port=9876, log_level="INFO", codec="auto", log_file="", no_node_worker=F
 
 
 # Bounded RAM cache patch. Config changes require an LMS/proxy restart.
-from audio_cache import Cache as _LMCache, serve as _lm_serve, managed_popen as _lm_popen, cancelled as _lm_cancelled
+from prefetch_cache import Cache as _LMCache
+from audio_cache import serve as _lm_serve, managed_popen as _lm_popen, cancelled as _lm_cancelled
 def _lm_enabled():
     return os.environ.get("YTM_BOUNDED_CACHE") == "1"
 _lm_cache = None

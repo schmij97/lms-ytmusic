@@ -344,3 +344,14 @@ Tests (Python standard library; Perl is used when available):
 ```sh
 python -m unittest discover -s tests
 ```
+
+### Playback-aware prefetch
+
+Future tracks retain up to 8 MiB, then apply pipe backpressure until playback
+needs more data. Three playback source slots and two background slots share one
+audio budget. A server heartbeat combines current and future tracks across all
+players and cancels unfinished work no player needs. This is active only when
+the cache limit is enabled. Normal disconnect and shutdown cleanup also applies.
+
+The proxy preserves the negotiated `?wait=` window for HTTP response headers.
+Slow extraction must not delay those headers beyond LMS's stream timeout.
