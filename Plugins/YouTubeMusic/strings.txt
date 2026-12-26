@@ -90,3 +90,27 @@ PLUGIN_YOUTUBEMUSIC_GO_TO_ALBUM
 
 PLUGIN_YOUTUBEMUSIC_NO_ALBUM
 	EN	This track isn't on an album
+
+PLUGIN_YOUTUBEMUSIC_CACHE
+	EN	Audio cache
+
+PLUGIN_YOUTUBEMUSIC_CACHE_DESC
+	EN	Limit the audio data kept in memory by the cache. The size limit is shared by all players; it does not limit the total memory used by LMS or its helper processes. For long recordings, already-played audio is released when space is needed.<br/><br/>Tracks to prefetch sets how many upcoming tracks to prepare for each player's queue. Set it to 0 to disable look-ahead. A smaller cache may require downloading previous tracks again.<br/><br/>The cache limit is off by default. Restart LMS after changing the cache limit settings.
+
+PLUGIN_YOUTUBEMUSIC_CACHE_ENABLE
+	EN	Limit audio cache size
+
+PLUGIN_YOUTUBEMUSIC_CACHE_SIZE
+	EN	Maximum cache size
+
+PLUGIN_YOUTUBEMUSIC_CACHE_SHARED
+	EN	shared by all players
+
+PLUGIN_YOUTUBEMUSIC_CACHE_DEPTH
+	EN	Tracks to prefetch
+
+PLUGIN_YOUTUBEMUSIC_CACHE_PER_QUEUE
+	EN	per player's queue
+
+PLUGIN_YOUTUBEMUSIC_CACHE_INVALID
+	EN	Cache size must be a whole number from 64 to 4096 MiB.
