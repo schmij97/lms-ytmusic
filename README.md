@@ -316,3 +316,31 @@ GPL-2.0, consistent with the LMS plugin ecosystem.
   local proxy pattern reference
 - [OuterTune/OuterTune](https://github.com/OuterTune/OuterTune) —
   InnerTube API research
+
+## Optional audio cache limit
+
+The Audio cache section in plugin settings can limit retained audio across all
+players. This is disabled by default. The initial size is 256 MiB; choose a size
+that leaves room for LMS, Python, ffmpeg and Node. This is an audio payload budget,
+not a limit on the total memory used by those processes.
+
+The look-ahead setting selects zero, one or two future tracks per player's queue.
+It defaults to two, matching the previous behavior. Restart LMS after changing
+cache mode or size.
+
+With the limit enabled, long recordings use a rolling buffer. Already-read audio
+is released when space is needed. A completed recording can be reused while its
+entire contents remain cached; otherwise it is downloaded again from the start.
+Byte-range requests require a complete retained track. This does not add FLAC
+seeking to the LMS protocol handler.
+
+The bounded cache keeps at most two background sources and five sources in total.
+Half the byte budget is reserved from speculative buffers; consumption windows
+leave room for concurrent readers. Idle unfinished entries expire after ten
+minutes. The cache does not persist audio to disk.
+
+Tests (Python standard library; Perl is used when available):
+
+```sh
+python -m unittest discover -s tests
+```

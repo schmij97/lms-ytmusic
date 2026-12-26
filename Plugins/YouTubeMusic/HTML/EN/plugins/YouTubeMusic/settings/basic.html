@@ -215,6 +215,14 @@
     <label for="pref_disable_node_worker">Disable persistent Node worker (saves ~140MB RAM, slower track starts)</label>
   [% END %]
 
+
+  [% WRAPPER setting title="PLUGIN_YOUTUBEMUSIC_CACHE" desc="PLUGIN_YOUTUBEMUSIC_CACHE_DESC" %]
+    [% IF cache_error %]<p>[% cache_error | html %]</p>[% END %]
+    <label><input type="checkbox" name="pref_bounded_cache_enabled" id="boundedCacheEnabled" value="1" [% IF pref_bounded_cache_enabled %]checked[% END %] onchange="document.getElementById('cacheLimit').disabled = !this.checked;"> [% "PLUGIN_YOUTUBEMUSIC_CACHE_ENABLE" | string %]</label>
+    <p style="color:var(--text-color,inherit)!important;font-size:inherit;font-weight:normal;">[% "PLUGIN_YOUTUBEMUSIC_CACHE_SIZE" | string %] <input type="number" name="pref_cache_limit_mib" id="cacheLimit" style="color:#111;background-color:#fff;-webkit-text-fill-color:#111;" min="64" max="4096" step="1" value="[% pref_cache_limit_mib %]" [% IF !pref_bounded_cache_enabled %]disabled[% END %]> MiB ([% "PLUGIN_YOUTUBEMUSIC_CACHE_SHARED" | string %])</p>
+    <p style="color:var(--text-color,inherit)!important;font-size:inherit;font-weight:normal;">[% "PLUGIN_YOUTUBEMUSIC_CACHE_DEPTH" | string %] <select name="pref_cache_prefetch_tracks" id="cachePrefetchDepth" style="margin-left:12px;width:3em;min-width:0;text-align:center;text-align-last:center;">[% FOREACH n IN [0,1,2] %]<option value="[% n %]" [% IF pref_cache_prefetch_tracks == n %]selected[% END %]>[% n %]</option>[% END %]</select> ([% "PLUGIN_YOUTUBEMUSIC_CACHE_PER_QUEUE" | string %])</p>
+  [% END %]
+
   [% WRAPPER setting title="Logging" desc="Configure proxy logging. The proxy log is useful for diagnosing playback issues. Leave the log path empty to use the default location (YouTubeMusic/Bin/ytmproxy.log in the LMS cache folder). piCorePlayer users can set the path to /var/log/slimserver/ytmproxy.log to make it available in the pCP Diagnostics/Logs interface." %]
     <table style="border-collapse:collapse;width:100%;">
       <tr>
