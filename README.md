@@ -320,9 +320,9 @@ GPL-2.0, consistent with the LMS plugin ecosystem.
 ## Optional audio cache limit
 
 The Audio cache section in plugin settings can limit retained audio across all
-players. This is disabled by default. The initial size is 256 MiB; choose a size
-that leaves room for LMS, Python, ffmpeg and Node. This is an audio payload budget,
-not a limit on the total memory used by those processes.
+players. The limit is disabled by default. You can set it to any whole number
+from 64 to 4096 MiB (default 256 MiB). Choose a size that leaves room for LMS,
+Python, ffmpeg and Node. The limit covers only cached audio data.
 
 The look-ahead setting selects zero, one or two future tracks per player's queue.
 It defaults to two, matching the previous behavior. Restart LMS after changing
