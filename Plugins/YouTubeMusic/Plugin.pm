@@ -30,6 +30,7 @@ my $log   = Slim::Utils::Log->addLogCategory({
 });
 
 my $PROXY_PID;
+my $_lowmem_enabled = 0;
 
 sub initPlugin {
     my $class = shift;
@@ -41,6 +42,10 @@ sub initPlugin {
     });
 
     $class->_start_proxy();
+    $_lowmem_enabled = $prefs->get('bounded_cache_enabled') ? 1 : 0;
+    Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + 5, \&_lowmem_tick)
+        if $_lowmem_enabled;
+
 
     Slim::Player::ProtocolHandlers->registerHandler(
         'ytm', 'Plugins::YouTubeMusic::ProtocolHandler'
@@ -98,6 +103,9 @@ sub initPlugin {
 }
 
 sub shutdownPlugin {
+    $_lowmem_enabled = 0;
+    Slim::Utils::Timers::killTimers(undef, \&_lowmem_tick);
+
     my $class = shift;
     if ($PROXY_PID) {
         $log->info("Stopping YouTube Music proxy (PID $PROXY_PID)");
@@ -143,6 +151,11 @@ sub _start_proxy {
         # Use system(1,...) instead which spawns a true background process
         my $codec = $prefs->get('codec') || 'auto';
         my @win_args;
+            if ($prefs->get('bounded_cache_enabled')) {
+                my $limit = $prefs->get('cache_limit_mib') // 256;
+                $limit = 256 unless $limit =~ /^\d+$/ && $limit >= 64 && $limit <= 4096;
+                push @win_args, '--bounded-cache', '--cache-mib', $limit;
+            }
         push @win_args, '--ytdlp',    $prefs->get('path_ytdlp')  if $prefs->get('path_ytdlp');
         push @win_args, '--ffmpeg',   $prefs->get('path_ffmpeg') if $prefs->get('path_ffmpeg');
         push @win_args, '--node',     $prefs->get('path_node')   if $prefs->get('path_node');
@@ -165,6 +178,11 @@ sub _start_proxy {
         if ($pid == 0) {
             my $codec = $prefs->get('codec') || 'auto';
             my @extra_args;
+            if ($prefs->get('bounded_cache_enabled')) {
+                my $limit = $prefs->get('cache_limit_mib') // 256;
+                $limit = 256 unless $limit =~ /^\d+$/ && $limit >= 64 && $limit <= 4096;
+                push @extra_args, '--bounded-cache', '--cache-mib', $limit;
+            }
             push @extra_args, '--ytdlp',    $prefs->get('path_ytdlp')  if $prefs->get('path_ytdlp');
             push @extra_args, '--ffmpeg',   $prefs->get('path_ffmpeg') if $prefs->get('path_ffmpeg');
             push @extra_args, '--node',     $prefs->get('path_node')   if $prefs->get('path_node');
@@ -1313,7 +1331,8 @@ my $type = $params->{browse_type} // 'playlist';
         # Prefetch track 1 immediately so it is ready when the user presses
         # Play — eliminates the 20-second yt-dlp resolution delay on first play.
         my $first_vid = (grep { $_->{videoId} } @$items)[0]->{videoId} if @$items;
-        Plugins::YouTubeMusic::API->prefetch($first_vid, sub {}) if $first_vid;
+        Plugins::YouTubeMusic::API->prefetch($first_vid, sub {})
+            if $first_vid && ($prefs->get('cache_prefetch_tracks') // 2);
 
         $callback->({ items => _items_to_menu($client, $items, { playall => 1 }), playall => 1 });
     });
@@ -1414,6 +1433,40 @@ sub _song_line2 {
         $item->{album}    || '',
         $item->{duration} || '',
     );
+}
+
+# Union playback plans so switching one player to radio does not cancel another.
+sub _lowmem_tick {
+    return unless $_lowmem_enabled;
+    eval {
+        my %keep;
+        my $depth = $prefs->get('cache_prefetch_tracks');
+        $depth = 2 unless defined $depth && $depth =~ /^[012]$/;
+        for my $client (Slim::Player::Client::clients()) {
+            my $mode = Slim::Player::Source::playmode($client) // '';
+            next unless $mode eq 'play' || $mode eq 'pause';
+            my $index = Slim::Player::Source::playingSongIndex($client);
+            next unless defined $index;
+            my $current = Slim::Player::Playlist::track($client, $index);
+            my $url = $current ? ($current->url // '') : '';
+            next unless $url =~ m{^ytm://};
+            my $count = Slim::Player::Playlist::count($client) || 0;
+            for my $distance (0 .. $depth) {
+                last if $index + $distance >= $count;
+                my $track = Slim::Player::Playlist::track($client, $index + $distance);
+                my $u = $track ? ($track->url // '') : '';
+                my ($vid) = $u =~ m{^ytm://([A-Za-z0-9_\-]+)};
+                $keep{$vid} = 1 if $vid;
+            }
+        }
+        my $ids = URI::Escape::uri_escape(join(',', sort keys %keep));
+        my $port = $prefs->get('proxy_port') || 9876;
+        Slim::Networking::SimpleAsyncHTTP->new(sub {}, sub {}, { timeout => 3 })
+            ->get("http://127.0.0.1:$port/lowmem/plan?ids=$ids");
+    };
+    $log->warn("Audio cache playback-plan error: $@") if $@;
+    Slim::Utils::Timers::setTimer(undef, Time::HiRes::time() + 5, \&_lowmem_tick)
+        if $_lowmem_enabled;
 }
 
 1;

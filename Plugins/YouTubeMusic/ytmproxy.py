@@ -2465,7 +2465,7 @@ def stream_audio(video_id, _replacing=None):
         if _AUDIO_CODEC == "flac":
             ffmpeg_url_cmd += ["-sample_fmt", "s16"]
         ffmpeg_url_cmd.append("pipe:1")
-        ffmpeg_proc = subprocess.Popen(ffmpeg_url_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ffmpeg_proc = _lm_popen(ffmpeg_url_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         bytes_sent = 0
         try:
             while True:
@@ -2476,7 +2476,7 @@ def stream_audio(video_id, _replacing=None):
                 yield chunk
         finally:
             ffmpeg_proc.stdout.close()
-            stderr_out = ffmpeg_proc.stderr.read().decode("utf-8", errors="replace").strip()
+            stderr_out = ffmpeg_proc.stderr.read().decode("utf-8", errors="replace").strip() if ffmpeg_proc.stderr else ""
             ffmpeg_proc.wait()
             if stderr_out and bytes_sent == 0:
                 logging.warning("ffmpeg URL stderr: %s", stderr_out[:500])
@@ -2490,10 +2490,10 @@ def stream_audio(video_id, _replacing=None):
         logging.info("Persistent YDL not available for %s, using subprocess", video_id)
     logging.info("Streaming videoId=%s", video_id)
 
-    ytdlp_proc = subprocess.Popen(
+    ytdlp_proc = _lm_popen(
         ytdlp_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
     )
-    ffmpeg_proc = subprocess.Popen(
+    ffmpeg_proc = _lm_popen(
         ffmpeg_cmd,
         stdin=ytdlp_proc.stdout,
         stdout=subprocess.PIPE,
@@ -2519,6 +2519,9 @@ def stream_audio(video_id, _replacing=None):
                     proc.kill()
                 except Exception:
                     pass
+
+    if _lm_enabled() and _lm_cancelled():
+        return
 
     # Nothing playable under this ID (private, removed, blocked...). Lists
     # such as Liked Songs keep the ID that was saved years ago; the apps
@@ -2855,6 +2858,47 @@ class _Handler(BaseHTTPRequestHandler):
                 ok = _init_ytm_auth(cookie)
                 self._send_json({"success": ok, "authenticated": ok})
 
+            elif _lm_enabled() and path.startswith("/stream/"):
+                vid = path[len("/stream/"):]
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vid):
+                    return self._error("Invalid videoId", 400)
+                return _lm_serve(self, _lm_get_cache(), vid, _AUDIO_MIME, response_wait=p("wait", "12"))
+            elif _lm_enabled() and path.startswith("/prefetch/"):
+                vid = path[len("/prefetch/"):]
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vid):
+                    return self._error("Invalid videoId", 400)
+                try:
+                    _lm_get_cache().get(vid)
+                    self._send_json({"videoId": vid, "status": "bounded_prefix"})
+                except RuntimeError:
+                    self._send_json({"videoId": vid, "status": "busy"})
+            elif path == "/lowmem/plan":
+                if self.client_address[0] != "127.0.0.1":
+                    return self._error("Local requests only", 403)
+                ids = set(filter(None, p("ids").split(",")))
+                if len(ids) > 100 or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", v) for v in ids):
+                    return self._error("Invalid playback plan", 400)
+                if _lm_enabled():
+                    _lm_get_cache().plan(ids)
+                self._send_json({"status": "ok"})
+            elif path == "/lowmem/status":
+                if self.client_address[0] != "127.0.0.1":
+                    return self._error("Local requests only", 403)
+                if not _lm_enabled():
+                    return self._send_json({"enabled": False, "mode": "original"})
+                c = _lm_get_cache()
+                with c.cv:
+                    snapshot = {"enabled": True, "used_bytes": c.used, "limit_bytes": c.total,
+                        "jobs": [{"video": j.video, "bytes": j.size,
+                            "complete": j.done, "rolling": j.rolling,
+                            "readers": len(j.readers), "paused": j.paused,
+                            "cancelled": j.cancelled, "source_active": j.source_active,
+                            "playback_priority": j.playback_requested} for j in c.jobs.values()],
+                        "source_limits": {"playback": c.cfg["max_playback_sources"],
+                            "background": c.cfg["max_background_sources"],
+                            "total": c.cfg["max_sources"]},
+                        "pending_limit": c.cfg["max_pending_jobs"]}
+                self._send_json(snapshot)
             elif path.startswith("/stream/"):
                 vid = path[len("/stream/"):]
                 if not vid:
@@ -3145,6 +3189,27 @@ def run(port=9876, log_level="INFO", codec="auto", log_file="", no_node_worker=F
     logging.info("YTMusic proxy listening on %s:%d", bind, port)
     server.serve_forever()
 
+
+# Bounded RAM cache patch. Config changes require an LMS/proxy restart.
+from prefetch_cache import Cache as _LMCache
+from audio_cache import serve as _lm_serve, managed_popen as _lm_popen, cancelled as _lm_cancelled
+def _lm_enabled():
+    return os.environ.get("YTM_BOUNDED_CACHE") == "1"
+_lm_cache = None
+_lm_lock = threading.Lock()
+def _lm_get_cache():
+    global _lm_cache
+    with _lm_lock:
+        if _lm_cache is None:
+            total = int(os.environ.get("YTM_CACHE_MIB", "256"))
+            if not 64 <= total <= 4096:
+                raise ValueError("Cache size must be between 64 and 4096 MiB")
+            cfg = {"total_mib": total}
+            _lm_cache = _LMCache(stream_audio, cfg)
+            import atexit
+            atexit.register(_lm_cache.close)
+        return _lm_cache
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port",      type=int, default=9876)
@@ -3157,7 +3222,25 @@ if __name__ == "__main__":
     ap.add_argument("--no-node-worker", action="store_true", help="Disable persistent Node worker (saves ~140MB RAM)")
     ap.add_argument("--ytm-cookie", default="", help="YouTube Music browser cookie for authenticated access")
     ap.add_argument("--bind",       default="0.0.0.0", help="Address to listen on (default: all interfaces)")
+    ap.add_argument("--bounded-cache", action="store_true")
+    ap.add_argument("--cache-mib", type=int, default=256)
     args = ap.parse_args()
+    os.environ["YTM_BOUNDED_CACHE"] = "1" if args.bounded_cache else "0"
+    os.environ["YTM_CACHE_MIB"] = str(args.cache_mib)
+    if args.bounded_cache:
+        import atexit
+        import signal
+
+        def stop_node_worker():
+            proc = _node_worker_proc
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=2)
+
+        atexit.register(stop_node_worker)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        if os.name == "posix":
+            _lm_get_cache().on_parent_exit = lambda: os.kill(os.getpid(), signal.SIGTERM)
     # Apply path overrides before run()
     if args.ytdlp and os.path.isfile(args.ytdlp):
         os.environ['YTM_YTDLP_OVERRIDE'] = args.ytdlp

@@ -316,3 +316,42 @@ GPL-2.0, consistent with the LMS plugin ecosystem.
   local proxy pattern reference
 - [OuterTune/OuterTune](https://github.com/OuterTune/OuterTune) —
   InnerTube API research
+
+## Optional audio cache limit
+
+The Audio cache section in plugin settings can limit retained audio across all
+players. The limit is disabled by default. You can set it to any whole number
+from 64 to 4096 MiB (default 256 MiB). Choose a size that leaves room for LMS,
+Python, ffmpeg and Node. The limit covers only cached audio data.
+
+The look-ahead setting selects zero, one or two future tracks per player's queue.
+It defaults to two, matching the previous behavior. Restart LMS after changing
+cache mode or size.
+
+With the limit enabled, long recordings use a rolling buffer. Already-read audio
+is released when space is needed. A completed recording can be reused while its
+entire contents remain cached; otherwise it is downloaded again from the start.
+Byte-range requests require a complete retained track. This does not add FLAC
+seeking to the LMS protocol handler.
+
+The bounded cache keeps at most two background sources and five sources in total.
+Half the byte budget is reserved from speculative buffers; consumption windows
+leave room for concurrent readers. Idle unfinished entries expire after ten
+minutes. The cache does not persist audio to disk.
+
+Tests (Python standard library; Perl is used when available):
+
+```sh
+python -m unittest discover -s tests
+```
+
+### Playback-aware prefetch
+
+Future tracks retain up to 8 MiB, then apply pipe backpressure until playback
+needs more data. Three playback source slots and two background slots share one
+audio budget. A server heartbeat combines current and future tracks across all
+players and cancels unfinished work no player needs. This is active only when
+the cache limit is enabled. Normal disconnect and shutdown cleanup also applies.
+
+The proxy preserves the negotiated `?wait=` window for HTTP response headers.
+Slow extraction must not delay those headers beyond LMS's stream timeout.
