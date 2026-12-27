@@ -20,6 +20,10 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.9
+
+- **Tracks start about three times faster on Raspberry Pi and other ARM systems** — after finding a track's audio address, the plugin used to start a second yt-dlp that looked the same track up all over again, which cost 30 seconds or more on a Pi 3. It now hands that second yt-dlp the address that was already found, so it only has to download. If that ever fails it falls back to the old way
+
 ## What's New in 1.5.8
 
 - **Much faster track starts** — YouTube stopped giving audio links to the browser-embedded client the plugin used for its quick lookup, so every track failed once, then fell back to a slower second lookup. On a Raspberry Pi 3 that meant about 35 seconds before a track started (over a minute when several were being prepared). The quick lookup now uses yt-dlp's normal clients and succeeds on the first try

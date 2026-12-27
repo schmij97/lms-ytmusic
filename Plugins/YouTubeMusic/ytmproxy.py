@@ -2490,35 +2490,52 @@ def stream_audio(video_id, _replacing=None):
         logging.info("Persistent YDL not available for %s, using subprocess", video_id)
     logging.info("Streaming videoId=%s", video_id)
 
-    ytdlp_proc = subprocess.Popen(
-        ytdlp_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    )
-    ffmpeg_proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=ytdlp_proc.stdout,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
-    ytdlp_proc.stdout.close()
+    # Give yt-dlp the CDN address we already resolved, so it only has to download.
+    # Looking the track up again from the watch page costs ~30 s on a Raspberry Pi.
+    # If that yields no audio, fall back to the watch page as before.
+    targets = []
+    if audio_url and not _is_hls:
+        targets.append(audio_url)
+    targets.append(url)
 
     sent = 0
-    try:
-        while True:
-            chunk = ffmpeg_proc.stdout.read(65536)
-            if not chunk:
-                break
-            sent += len(chunk)
-            yield chunk
-    finally:
-        for proc in (ffmpeg_proc, ytdlp_proc):
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
+    for target in targets:
+        cmd = list(ytdlp_cmd)
+        cmd[-1] = target
+        if target != url and "-f" in cmd:
+            i = cmd.index("-f")
+            del cmd[i:i + 2]      # a direct link has a single format; no selector needed
+        ytdlp_proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
+        ffmpeg_proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=ytdlp_proc.stdout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        ytdlp_proc.stdout.close()
+        try:
+            while True:
+                chunk = ffmpeg_proc.stdout.read(65536)
+                if not chunk:
+                    break
+                sent += len(chunk)
+                yield chunk
+        finally:
+            for proc in (ffmpeg_proc, ytdlp_proc):
                 try:
-                    proc.kill()
+                    proc.terminate()
+                    proc.wait(timeout=2)
                 except Exception:
-                    pass
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+        if sent:
+            break
+        if target != url:
+            logging.warning("Direct URL gave no audio for %s, retrying via watch page", video_id)
 
     # Nothing playable under this ID (private, removed, blocked...). Lists
     # such as Liked Songs keep the ID that was saved years ago; the apps
