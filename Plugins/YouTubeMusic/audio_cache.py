@@ -306,10 +306,18 @@ class Cache:
         with self.cv:
             if start:
                 job = self.jobs.get(video)
-                if not job or job.cancelled or not job.done or job.rolling:
+                if not job or job.cancelled or job.rolling:
                     raise RangeError()
-                if start < 0 or start >= job.end:
-                    raise RangeError(job.end)
+                if job.done:
+                    if start < 0 or start >= job.end:
+                        raise RangeError(job.end)
+                else:
+                    # A seek into a track that is still downloading (usually
+                    # the one now playing). Download runs faster than real
+                    # time, so wait for it to reach the offset instead of
+                    # failing the track. This only ever joins an existing
+                    # job; it never starts one for a ranged request.
+                    job = self.get(video, playback=True)
             else:
                 job = self.get(video, playback=True)
                 if job.rolling:
@@ -447,8 +455,8 @@ def serve(handler, cache, video, mime, response_wait=0):
                 hold = 0.0
             deadline = requested_at + hold
             with cache.cv:
-                while (not job.end and not job.done and not job.cancelled
-                       and time.monotonic() < deadline):
+                while ((not job.end or job.end <= start) and not job.done
+                       and not job.cancelled and time.monotonic() < deadline):
                     cache.cv.wait(min(.1, max(0, deadline - time.monotonic())))
                 if job.cancelled:
                     raise RuntimeError(job.error)
@@ -467,6 +475,9 @@ def serve(handler, cache, video, mime, response_wait=0):
                 handler.send_header('Content-Length', str(size - start))
                 if start:
                     handler.send_header('Content-Range', 'bytes %d-%d/%d' % (start, size-1, size))
+            elif start:
+                # Length unknown yet; LMS only checks where the range starts.
+                handler.send_header('Content-Range', 'bytes %d-' % start)
             handler.end_headers()
             sent_headers = True
             handler.wfile.flush()

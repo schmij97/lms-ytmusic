@@ -20,6 +20,10 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.11
+
+- **Seeking works while a track is still downloading** — with the audio cache on, clicking partway into a track that hadn't finished downloading made LMS skip to the next song. It now waits for the download to reach that point and carries on from there (it can take a few seconds on a slow board). Once a track has finished downloading, seeks are instant
+
 ## What's New in 1.5.10
 
 - **Optional audio cache limit** (thanks to an-over) — in Settings, you can turn on a size-limited cache (64–4096 MiB, default 256) for prefetched tracks. The cache is held in the proxy's memory, not on disk, so on a 1 GB board such as a Raspberry Pi 3 a limit of 64–128 MiB is a safer choice. Off by default; changing the size needs an LMS restart

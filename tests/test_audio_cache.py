@@ -181,16 +181,18 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(response.status, 206)
             self.assertEqual(response.headers['Content-Range'], 'bytes 12345-262143/262144')
             self.assertEqual(response.read(), data[12345:])
-        # A full bounded prefix of a long future is incomplete and cannot seek.
+        # A seek into a track that is still downloading joins the live job
+        # and answers from the requested offset (it must not fail the track).
         def long_source(_):
             for _ in range(100): yield b'x' * CHUNK
         c.source = long_source
         job = c.get('long')
         wait_until(lambda: job.paused and job.end == 1048576)
-        with self.assertRaises(HTTPError) as exc:
-            urlopen(Request(base + 'long', headers={'Range': 'bytes=500-'}), timeout=3)
-        self.assertEqual(exc.exception.code, 416)
-        self.assertFalse(job.playback_requested)
+        with urlopen(Request(base + 'long', headers={'Range': 'bytes=1048600-'}), timeout=5) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers['Content-Range'], 'bytes 1048600-')
+            self.assertEqual(response.read(1000), b'x' * 1000)
+        self.assertTrue(job.playback_requested)
         for name in ('unknown', 'one'):
             with self.assertRaises(HTTPError) as exc:
                 urlopen(Request(base + name, headers={'Range': 'bytes=262144-'}), timeout=3)
