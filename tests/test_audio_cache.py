@@ -248,8 +248,55 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(sum(map(len, chunks)), 50 * CHUNK)
         self.assertEqual(calls, ['long', 'long'])
 
+    def test_playback_heartbeat_preserves_future_and_cancels_after_radio(self):
+        def source(_):
+            for _ in range(100): yield b'x' * CHUNK
+        c = self.make(source)
+        one, two = c.get('player-one-next'), c.get('player-two-next')
+        wait_until(lambda: one.paused and two.paused)
+        with c.cv:
+            one.touched = two.touched = time.monotonic() - 20
+        c.plan({'player-two-next'})
+        self.assertTrue(one.cancelled)
+        self.assertFalse(two.cancelled)
+        with c.cv:
+            two.touched = time.monotonic() - 20
+        c.plan(set())
+        self.assertTrue(two.cancelled)
+        with c.reader('playing') as (job, chunks):
+            with c.cv:
+                job.touched = time.monotonic() - 20
+            c.plan(set())
+            self.assertFalse(job.cancelled)
+            self.assertEqual(next(chunks), b'x' * CHUNK)
 
 
+    def test_three_players_each_have_next_with_one_background_pipeline(self):
+        from contextlib import ExitStack
+        calls = []
+        def source(video):
+            calls.append(video)
+            for i in range(80): yield bytes([i]) * CHUNK
+        c = self.make(source)
+        futures = [c.get('next-%d' % i) for i in range(3)]
+        wait_until(lambda: futures[0].end == 1048576 and futures[0].paused)
+        self.assertEqual(sum(j.source_active for j in futures), 1)
+        with ExitStack() as stack:
+            streams = [stack.enter_context(c.reader('current-%d' % i))[1] for i in range(3)]
+            for block in range(80):
+                for stream in streams:
+                    self.assertEqual(next(stream), bytes([block]) * CHUNK)
+                    self.assertLessEqual(c.used, c.total)
+                    self.assertLessEqual(sum(j.source_active for j in c.jobs.values()), 4)
+                    self.assertLessEqual(sum(j.source_active and not j.playback_requested
+                                             for j in c.jobs.values()), 1)
+            for stream in streams: self.assertEqual(list(stream), [])
+        self.assertEqual(len([j for j in c.jobs.values() if not j.done and not j.cancelled]), 3)
+        self.assertIn('next-0', calls)
+        self.assertNotIn('next-1', calls)  # queued, NOT forgotten or rejected
+        with c.reader('next-0') as (_, chunks):
+            wait_until(lambda: 'next-1' in calls)
+            self.assertEqual(sum(map(len, chunks)), 80 * CHUNK)
 
     def test_completed_entries_do_not_exhaust_pending_admission(self):
         def source(video):
@@ -330,6 +377,24 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(response.status, 404)
         response.read()
 
+    def test_three_players_and_two_background_prefixes_share_one_budget(self):
+        from contextlib import ExitStack
+        def source(video):
+            for i in range(60): yield bytes([i]) * CHUNK
+        c = self.make(source, max_background_sources=2, max_sources=5)
+        futures = [c.get('future-%d' % i) for i in range(6)]
+        wait_until(lambda: sum(j.end == 1048576 and j.paused for j in futures) == 2)
+        self.assertEqual(sum(j.source_active for j in futures), 2)
+        with ExitStack() as stack:
+            streams = [stack.enter_context(c.reader('current-%d' % i))[1] for i in range(3)]
+            for i in range(60):
+                for stream in streams:
+                    self.assertEqual(next(stream), bytes([i]) * CHUNK)
+                    self.assertLessEqual(c.used, c.total)
+                    self.assertLessEqual(sum(j.source_active for j in c.jobs.values()), 5)
+            for stream in streams:
+                self.assertEqual(list(stream), [])
+        self.assertEqual(len([j for j in futures if not j.cancelled]), 6)
 
 
 
