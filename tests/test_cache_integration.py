@@ -92,6 +92,65 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(calls, ['example'])
         self.assertIsNone(ns['_lm_cache'])
 
+    def arm_stream(self, direct, fallback, cancel=False):
+        from audio_cache import managed_popen
+        ns = dict(__name__='proxy_test', __file__=str(PLUGIN/'ytmproxy.py'))
+        exec(compile((PLUGIN/'ytmproxy.py').read_bytes(), 'ytmproxy.py', 'exec'), ns)
+        cdn = 'https://cdn.invalid/audio'
+        attempts, replacements = [], []
+        started = threading.Event()
+
+        def spawn(cmd, **kwargs):
+            if cmd[0] == 'downloader':
+                attempts.append((cmd[-1], '-f' in cmd))
+                data = direct if cmd[-1] == cdn else fallback
+                script = 'import sys; sys.stdout.buffer.write(%r)' % data
+                if cancel and cmd[-1] == cdn:
+                    script = 'import time; time.sleep(15)'
+            else:
+                script = 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())'
+            proc = managed_popen([sys.executable, '-c', script], **kwargs)
+            if cmd[0] == 'encoder':
+                started.set()
+            return proc
+
+        ns.update(_ensure_bin_in_path=lambda: None, _get_audio_url=lambda _: cdn,
+                  _find_ytdlp=lambda: 'downloader', _find_ffmpeg=lambda: 'encoder',
+                  _find_node=lambda: None, _lm_popen=spawn,
+                  _replacement_for_unplayable=replacements.append)
+        with patch('platform.machine', return_value='armv7l'), patch.dict(
+                os.environ, {'YTM_BOUNDED_CACHE': '1'}):
+            cache = ns['_lm_get_cache']()
+            self.addCleanup(cache.close)
+            with cache.reader('track') as (job, chunks):
+                self.assertTrue(started.wait(3))
+                if not cancel:
+                    audio = b''.join(chunks)
+            wait_for(lambda: job.finished)
+            self.assertEqual(job.cancelled, cancel)
+            self.assertEqual(cache.used, 0 if cancel else len(audio))
+            self.assertEqual(len(job.procs), 2 * len(attempts))
+            self.assertTrue(all(p.poll() is not None and p.stdout.closed for p in job.procs))
+            expected = [(cdn, False)]
+            if not direct and not cancel:
+                expected.append(('https://music.youtube.com/watch?v=track', True))
+            self.assertEqual(attempts, expected)
+            self.assertEqual(replacements, [] if cancel or direct or fallback else ['track'])
+            if not cancel:
+                self.assertEqual(audio, direct or fallback)
+
+    def test_arm_direct_url_skips_watch_page(self):
+        self.arm_stream(b'direct', b'unexpected')
+
+    def test_arm_empty_direct_url_retries_watch_page(self):
+        self.arm_stream(b'', b'fallback')
+
+    def test_arm_both_targets_empty_try_replacement_once(self):
+        self.arm_stream(b'', b'')
+
+    def test_arm_cancel_direct_download_without_retry(self):
+        self.arm_stream(b'', b'unexpected', cancel=True)
+
     def test_proxy_wait_and_replacement_audio(self):
         from audio_cache import managed_popen
         ns = dict(__name__='proxy_test', __file__=str(PLUGIN/'ytmproxy.py'))
@@ -104,6 +163,8 @@ class IntegrationTests(unittest.TestCase):
             calls.append(video)
             if video == 'replacement':
                 release.wait(4)
+            else:
+                return 'https://cdn.invalid/unavailable'
 
         def spawn(cmd, **kwargs):
             if cmd[0] == 'downloader':
@@ -116,7 +177,8 @@ class IntegrationTests(unittest.TestCase):
                   _find_ytdlp=lambda: 'downloader', _find_ffmpeg=lambda: 'encoder',
                   _find_node=lambda: None, _lm_popen=spawn,
                   _replacement_for_unplayable=lambda _: 'replacement')
-        with patch.dict(os.environ, {'YTM_BOUNDED_CACHE': '1'}):
+        with patch('platform.machine', return_value='armv7l'), patch.dict(
+                os.environ, {'YTM_BOUNDED_CACHE': '1'}):
             cache = ns['_lm_get_cache']()
             self.addCleanup(cache.close)
             server = ThreadingHTTPServer(('127.0.0.1', 0), ns['_Handler'])
@@ -133,7 +195,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(calls, ['missing', 'replacement'])
             job = cache.jobs['missing']
             wait_for(lambda: job.finished)
-            self.assertEqual(len(job.procs), 4)
+            self.assertEqual(len(job.procs), 6)
             self.assertTrue(all(proc.poll() is not None for proc in job.procs))
             self.assertTrue(all(proc.stdout.closed for proc in job.procs))
 
@@ -233,7 +295,18 @@ our %saved;
  sub get { $main::saved{$_[1]} }
  sub set { $main::saved{$_[1]}=$_[2] }
 }
-{package FakeBase; sub handler {$_[2]}}
+{package FakeBase;
+ sub handler {
+    my ($class, $client, $params) = @_;
+    if ($params->{saveSettings}) {
+        my ($prefs, @names) = $class->prefs();
+        for my $name (@names) {
+            $prefs->set($name, $params->{"pref_$name"}) if exists $params->{"pref_$name"};
+        }
+    }
+    return $params;
+ }
+}
 {package FakeLog; sub info {} }
 {package Slim::Utils::Log; sub addLogCategory {bless {}, 'FakeLog'}}
 {package Slim::Utils::Strings; sub string {'Invalid cache size'}}
@@ -248,12 +321,22 @@ die 'Wrong default budget' unless $p->{pref_cache_limit_mib}==256;
 die 'Wrong default depth' unless $p->{pref_cache_prefetch_tracks}==2;
 $class->handler(undef,{saveSettings=>1,pref_bounded_cache_enabled=>1,pref_cache_limit_mib=>320,pref_cache_prefetch_tracks=>1});
 die 'Not saved' unless $saved{bounded_cache_enabled}==1 && $saved{cache_limit_mib}==320 && $saved{cache_prefetch_tracks}==1;
-for my $bad ('x',63,4097,-1,'12.5') {
- my $p=$class->handler(undef,{saveSettings=>1,pref_cache_limit_mib=>$bad});
+for my $bad ('','x',63,4097,-1,'12.5') {
+ my $p=$class->handler(undef,{saveSettings=>1,pref_bounded_cache_enabled=>1,pref_cache_limit_mib=>$bad});
  die 'Bad size saved' unless $saved{cache_limit_mib}==320 && $p->{cache_error};
 }
-$class->handler(undef,{saveSettings=>1,pref_cache_prefetch_tracks=>0});
-die 'Disabled setting lost budget' unless $saved{bounded_cache_enabled}==0 && $saved{cache_limit_mib}==320 && $saved{cache_prefetch_tracks}==0;
+for my $size ('', 'x', 4097, 64, undef) {
+ my $params = {saveSettings=>1, pref_cache_prefetch_tracks=>0};
+ $params->{pref_cache_limit_mib}=$size if defined $size;
+ my $p=$class->handler(undef,$params);
+ die 'Disabled size blocked saving' if $p->{cache_error} || !$p->{saveSettings};
+ die 'Disabled setting lost budget' unless $saved{bounded_cache_enabled}==0 && $saved{cache_limit_mib}==320;
+ die 'Look-ahead not saved' unless $saved{cache_prefetch_tracks}==0;
+}
+for my $size (64,4096) {
+ my $p=$class->handler(undef,{saveSettings=>1,pref_bounded_cache_enabled=>1,pref_cache_limit_mib=>$size});
+ die 'Valid boundary rejected' if $p->{cache_error} || $saved{cache_limit_mib} != $size;
+}
 print 'ok';
 '''.replace('MODULE',module)
         self.assertEqual(perl_run(harness),'ok')

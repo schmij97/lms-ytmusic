@@ -27,14 +27,18 @@ sub handler {
     my ($class, $client, $params) = @_;
 
     if ($params->{saveSettings}) {
-        my $size = $params->{pref_cache_limit_mib} // $prefs->get('cache_limit_mib') // 256;
-        unless ($size =~ /^\d+$/ && $size >= 64 && $size <= 4096) {
-            $params->{cache_error} = Slim::Utils::Strings::string('PLUGIN_YOUTUBEMUSIC_CACHE_INVALID');
-            $params->{saveSettings} = 0;
-            return $class->SUPER::handler($client, $params);
+        my $enabled = $params->{pref_bounded_cache_enabled} ? 1 : 0;
+        # Keep the last size when the disabled field is blank or omitted.
+        if ($enabled) {
+            my $size = $params->{pref_cache_limit_mib} // '';
+            unless ($size =~ /^\d+$/ && $size >= 64 && $size <= 4096) {
+                $params->{cache_error} = Slim::Utils::Strings::string('PLUGIN_YOUTUBEMUSIC_CACHE_INVALID');
+                $params->{saveSettings} = 0;
+                return $class->SUPER::handler($client, $params);
+            }
+            $prefs->set('cache_limit_mib', int($size));
         }
-        $prefs->set('bounded_cache_enabled', $params->{pref_bounded_cache_enabled} ? 1 : 0);
-        $prefs->set('cache_limit_mib', int($size));
+        $prefs->set('bounded_cache_enabled', $enabled);
         my $depth = $params->{pref_cache_prefetch_tracks};
         $depth = 2 unless defined $depth && $depth =~ /^[012]$/;
         $prefs->set('cache_prefetch_tracks', int($depth));
