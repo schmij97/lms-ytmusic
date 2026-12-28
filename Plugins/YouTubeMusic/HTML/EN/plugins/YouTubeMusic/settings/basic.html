@@ -219,8 +219,40 @@
   [% WRAPPER setting title="PLUGIN_YOUTUBEMUSIC_CACHE" desc="PLUGIN_YOUTUBEMUSIC_CACHE_DESC" %]
     [% IF cache_error %]<p>[% cache_error | html %]</p>[% END %]
     <label><input type="checkbox" name="pref_bounded_cache_enabled" id="boundedCacheEnabled" value="1" [% IF pref_bounded_cache_enabled %]checked[% END %] onchange="document.getElementById('cacheLimit').disabled = !this.checked;"> [% "PLUGIN_YOUTUBEMUSIC_CACHE_ENABLE" | string %]</label>
-    <p style="color:var(--text-color,inherit)!important;font-size:inherit;font-weight:normal;">[% "PLUGIN_YOUTUBEMUSIC_CACHE_SIZE" | string %] <input type="number" name="pref_cache_limit_mib" id="cacheLimit" style="color:#111;background-color:#fff;-webkit-text-fill-color:#111;" min="64" max="4096" step="1" value="[% pref_cache_limit_mib %]" [% IF !pref_bounded_cache_enabled %]disabled[% END %]> MiB ([% "PLUGIN_YOUTUBEMUSIC_CACHE_SHARED" | string %])</p>
-    <p style="color:var(--text-color,inherit)!important;font-size:inherit;font-weight:normal;">[% "PLUGIN_YOUTUBEMUSIC_CACHE_DEPTH" | string %] <select name="pref_cache_prefetch_tracks" id="cachePrefetchDepth" style="margin-left:12px;width:3em;min-width:0;text-align:center;text-align-last:center;">[% FOREACH n IN [0,1,2] %]<option value="[% n %]" [% IF pref_cache_prefetch_tracks == n %]selected[% END %]>[% n %]</option>[% END %]</select> ([% "PLUGIN_YOUTUBEMUSIC_CACHE_PER_QUEUE" | string %])</p>
+    <p style="color:var(--text-color,inherit)!important;font-size:inherit;font-weight:normal;margin-bottom:0!important;">[% "PLUGIN_YOUTUBEMUSIC_CACHE_SIZE" | string %] <input type="number" name="pref_cache_limit_mib" id="cacheLimit" style="color:#111;background-color:#fff;-webkit-text-fill-color:#111;" min="64" max="4096" step="1" value="[% pref_cache_limit_mib %]" [% IF !pref_bounded_cache_enabled %]disabled[% END %]> MiB ([% "PLUGIN_YOUTUBEMUSIC_CACHE_SHARED" | string %])</p>
+  [% END %]
+
+  [% WRAPPER setting title="PLUGIN_YOUTUBEMUSIC_PREFETCH" desc="PLUGIN_YOUTUBEMUSIC_PREFETCH_DESC" %]
+    <style>
+      #ytmPrefetchRow {
+        display:flex; align-items:center; gap:.75em; margin:0; padding:0;
+        color:var(--text-color,inherit)!important;
+      }
+      #ytmPrefetchRow > select, #ytmPrefetchRow > .custom-select-container {
+        box-sizing:border-box!important; font-size:inherit!important; flex:0 0 3em;
+        width:3em!important; min-width:3em!important; max-width:3em!important;
+        margin:0!important; padding:0!important;
+      }
+      #ytmPrefetchRow > select { min-height:1.6em; }
+      #ytmPrefetchRow > .custom-select-container {
+        height:1.8em!important; background-position:right center!important;
+      }
+      #ytmPrefetchRow .custom-select-opener {
+        display:flex!important; align-items:center; box-sizing:border-box;
+        width:100%!important; height:100%!important; min-width:0!important;
+        padding:0 1.25em 0 .15em!important; margin:0!important;
+      }
+      #ytmPrefetchRow .custom-select-opener > span {
+        position:static!important; transform:translateY(-2px)!important; margin:0!important;
+        padding:0!important; line-height:normal!important;
+      }
+      #ytmPrefetchRow .custom-select-panel { min-width:4em!important; }
+      #ytmPrefetchRow label { display:inline!important; margin:0!important; padding:0!important; color:inherit!important; }
+    </style>
+    <div id="ytmPrefetchRow">
+      <select aria-labelledby="prefetchLabel" name="pref_cache_prefetch_tracks" id="cachePrefetchDepth">[% FOREACH n IN [0,1,2] %]<option value="[% n %]" [% IF pref_cache_prefetch_tracks == n %]selected[% END %]>[% n %]</option>[% END %]</select>
+      <span><label id="prefetchLabel" for="cachePrefetchDepth">[% "PLUGIN_YOUTUBEMUSIC_CACHE_DEPTH" | string %]</label> ([% "PLUGIN_YOUTUBEMUSIC_CACHE_PER_QUEUE" | string %])</span>
+    </div>
   [% END %]
 
   [% WRAPPER setting title="Logging" desc="Configure proxy logging. The proxy log is useful for diagnosing playback issues. Leave the log path empty to use the default location (YouTubeMusic/Bin/ytmproxy.log in the LMS cache folder). piCorePlayer users can set the path to /var/log/slimserver/ytmproxy.log to make it available in the pCP Diagnostics/Logs interface." %]
