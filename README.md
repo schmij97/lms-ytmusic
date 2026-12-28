@@ -20,6 +20,12 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.10
+
+- **Optional audio cache limit** (thanks to an-over) — in Settings, you can turn on a size-limited cache (64–4096 MiB, default 256) for prefetched tracks. The cache is held in the proxy's memory, not on disk, so on a 1 GB board such as a Raspberry Pi 3 a limit of 64–128 MiB is a safer choice. Off by default; changing the size needs an LMS restart
+- **Look-ahead is now a setting** — choose how many upcoming tracks are downloaded in the background: 0, 1 or 2 (default 2). Works on its own, no restart needed
+- **Smarter background downloads** — with the cache on, downloads follow what is actually playing: tracks no longer needed are cancelled, and background downloads pause so they don't compete with the track you're listening to
+
 ## What's New in 1.5.9
 
 - **Tracks start about three times faster on Raspberry Pi and other ARM systems** — after finding a track's audio address, the plugin used to start a second yt-dlp that looked the same track up all over again, which cost 30 seconds or more on a Pi 3. It now hands that second yt-dlp the address that was already found, so it only has to download. If that ever fails it falls back to the old way
@@ -79,7 +85,7 @@ accordance with YouTube's Terms of Service.
 - Search (Songs, Albums, Artists, Playlists) with recent search history
 - Saved Playlists — save favourite playlists so they always appear in the menu (no sign-in needed)
 - Play individual songs or explode a full playlist/album into your queue
-- Background prefetching of the next track so transitions are near-instant
+- Background prefetching of upcoming tracks (configurable look-ahead, optional memory-bounded cache) so transitions are near-instant
 - Automatic replacement of private/removed tracks with a matching playable copy
 - Works on real Squeezebox hardware (tested on Squeezebox Radio) and
   software players (squeezeslave)
