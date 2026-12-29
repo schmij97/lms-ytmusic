@@ -59,7 +59,7 @@ sub handler {
         $prefs->set('recent_searches', []) if $params->{clearSearchHistory};
 
         # Notify proxy to reload auth without restart
-        my $port = $prefs->get('proxy_port') || 9876;
+        $port = $prefs->get('proxy_port') || 9876;
         my $ua = Slim::Networking::SimpleAsyncHTTP->new(sub {}, sub {});
         my $encoded = URI::Escape::uri_escape($cookie);
         $ua->get("http://127.0.0.1:$port/auth/reload?headers=$encoded");

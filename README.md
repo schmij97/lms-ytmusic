@@ -20,6 +20,10 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.12
+
+- **Fixed a harmless startup warning** — LMS logged `"my" variable $port masks earlier declaration` for `Settings.pm` at startup (reported by Paul Webster). No change in behavior
+
 ## What's New in 1.5.11
 
 - **Seeking works while a track is still downloading** — with the audio cache on, clicking partway into a track that hadn't finished downloading made LMS skip to the next song. It now waits for the download to reach that point and carries on from there (it can take a few seconds on a slow board). Once a track has finished downloading, seeks are instant
