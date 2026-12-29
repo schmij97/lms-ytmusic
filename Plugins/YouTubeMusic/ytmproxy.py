@@ -1599,6 +1599,7 @@ _prefetch_started = set()
 _prefetch_lock = threading.Lock()
 _prefetch_semaphore = threading.Semaphore(2)  # Max 2 concurrent prefetch downloads
 _urgent_running = set()  # videos being urgently streamed (bypass semaphore)
+_prefetch_running = set()  # videos a prefetch worker is actively downloading
 
 def _prefetch_paths(video_id):
     os.makedirs(PREFETCH_DIR, exist_ok=True)
@@ -1641,9 +1642,16 @@ def _urgent_stream_worker(video_id):
     handler's wait loop picks it up transparently.
     Registers in _urgent_running so _prefetch_worker skips this video."""
     tmp_path, done_path = _prefetch_paths(video_id)
-    if os.path.exists(done_path) and os.path.getsize(done_path) > 0:
-        return  # already done by normal prefetch that beat us here
     with _prefetch_lock:
+        if os.path.exists(done_path) and os.path.getsize(done_path) > 0:
+            return  # already done by normal prefetch that beat us here
+        if video_id in _prefetch_running or video_id in _urgent_running:
+            # A download of this track is already writing tmp_path. A second one
+            # would open the same file and the two would overwrite each other,
+            # corrupting the stream LMS is reading. The stream handler is
+            # already reading that file, so let the running download finish.
+            logging.warning("URGENT_STREAM %s skipped - a download is already in progress", video_id)
+            return
         _urgent_running.add(video_id)
     t0 = time.time()
     logging.warning("URGENT_STREAM %s starting (bypassing semaphore)", video_id)
@@ -1675,8 +1683,9 @@ def _prefetch_worker(video_id):
             if video_id in _urgent_running:
                 logging.warning("PREFETCH skip %s — urgent stream already running", video_id)
                 return
-        if os.path.exists(done_path) and os.path.getsize(done_path) > 0:
-            return  # urgent stream completed while we waited for semaphore
+            if os.path.exists(done_path) and os.path.getsize(done_path) > 0:
+                return  # urgent stream completed while we waited for semaphore
+            _prefetch_running.add(video_id)  # lets _urgent_stream_worker see an in-progress download
         t0 = time.time()
         logging.warning("PREFETCH_TIMING %s started", video_id)
         try:
@@ -1703,6 +1712,7 @@ def _prefetch_worker(video_id):
         finally:
             with _prefetch_lock:
                 _prefetch_started.discard(video_id)
+                _prefetch_running.discard(video_id)
 def start_prefetch(video_id):
     _, done_path = _prefetch_paths(video_id)
     if os.path.exists(done_path):

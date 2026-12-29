@@ -22,6 +22,7 @@ accordance with YouTube's Terms of Service.
 
 ## What's New in 1.5.12
 
+- **Fixed two downloads writing over the same track** (thanks to davemunneke, #39) — if a track's "urgent" download started while a background download of the same track was already running, both wrote to the same temporary file and the track could be cut off partway through. The urgent download now stands aside when one is already in progress. Only affects the older prefetch path (audio cache off)
 - **Fixed a harmless startup warning** — LMS logged `"my" variable $port masks earlier declaration` for `Settings.pm` at startup (reported by Paul Webster). No change in behavior
 
 ## What's New in 1.5.11
