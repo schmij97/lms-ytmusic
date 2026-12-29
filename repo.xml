@@ -4,14 +4,14 @@
     <title lang="EN">YouTube Music for LMS</title>
   </details>
   <plugins>
-    <plugin name="YouTubeMusic" version="1.5.11" minTarget="9.0" maxTarget="*">
+    <plugin name="YouTubeMusic" version="1.5.12" minTarget="9.0" maxTarget="*">
       <title lang="EN">YouTube Music</title>
       <desc lang="EN">Browse, search, and stream YouTube Music to your Squeezebox players.</desc>
       <changes lang="EN">Unavailable tracks are skipped instead of playing silence; Windows Node.js default paths fixed.</changes>
       <creator>schmij97</creator>
       <category>musicservices</category>
-      <url>https://github.com/schmij97/lms-ytmusic/releases/download/v1.5.11/YouTubeMusic-1.5.11.zip</url>
-      <sha>fe1a71efcbcd9eeabee6c2ae231258cbf884df79</sha>
+      <url>https://github.com/schmij97/lms-ytmusic/releases/download/v1.5.12/YouTubeMusic-1.5.12.zip</url>
+      <sha>5a0fc8ea446ff74a58a5009856e6f6cdf9b6d49b</sha>
     </plugin>
   </plugins>
 </extensions>
